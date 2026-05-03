@@ -5,6 +5,18 @@ from PIL import Image
 import torch
 
 
+FRICTION_MIN = 0.12
+FRICTION_MAX = 0.85
+
+
+def normalize_friction(value):
+    return (value - FRICTION_MIN) / (FRICTION_MAX - FRICTION_MIN)
+
+
+def denormalize_friction(value):
+    return value * (FRICTION_MAX - FRICTION_MIN) + FRICTION_MIN
+
+
 class FrictionDataset(Dataset):
     # implementation of the dataset used in the study.
     def __init__(self, data_paths, transform):
@@ -13,9 +25,10 @@ class FrictionDataset(Dataset):
         self.data = pd.concat(data_list)
         self.data_len = len(self.data.index)
         self.img_path = np.asarray(self.data.iloc[:, 0])
-        self.grip = np.asarray(self.data.iloc[:, 1])
+        # use the last column as the friction target so both 2-col and 3-col CSVs work
+        self.grip = np.asarray(self.data.iloc[:, -1])
         # scale grip factor to friction factor (0...1) for normalisation
-        self.friction_factor = (self.grip - 0.09) / (0.82 - 0.09)
+        self.friction_factor = normalize_friction(self.grip)
  
         self.transform = transform
     

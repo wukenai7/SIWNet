@@ -8,34 +8,40 @@ import os
 
 from base import create_base_net
 from pihead import PIHead
-from siwnet import SIWNet
+from friction_net import FrictionPredictionNet
+from friction_dataset import denormalize_friction, FRICTION_MIN, FRICTION_MAX
 from utils import plot_trunc_norm
 
 def inference(path_wb, path_pi, img_path, save_path):
-    # function to perform inference with SIWNet
+    # function to perform inference with the friction prediction model
     
-    # initialise base network, PI head, and SIWNet
+    # initialise base network, PI head, and full model
     base_net = create_base_net()
-    pi_head = PIHead(input_size=513)
-    siwnet = SIWNet(base_net, pi_head)
+    pi_head = PIHead(input_size=base_net.feature_dim + 1)
+    model = FrictionPredictionNet(base_net, pi_head)
     
     # load weights from provided paths
-    siwnet.load_weights(path_wb, path_pi)
+    model.load_weights(path_wb, path_pi)
+    if save_path:
+        os.makedirs(save_path, exist_ok=True)
     # define path for displaying result
-    result_path = save_path + os.path.basename(img_path).split('.')[0] + ".pdf"
+    result_path = os.path.join(save_path, os.path.basename(img_path).split('.')[0] + ".pdf")
 
     # read provided image
     img = Image.open(img_path).convert("RGB")
     # perform inference
-    pred, std = siwnet.inference(img)
+    pred, std = model.inference(img)
     # acquire values from tensor output
     pred = pred.item()
     std = std.item()
+    # convert back to actual friction scale for display
+    pred_real = denormalize_friction(pred)
+    std_real = std * (FRICTION_MAX - FRICTION_MIN)
     # plot prediction and define prediction interval
-    pi = plot_trunc_norm(pred, std, name = result_path) 
+    pi = plot_trunc_norm(pred_real, std_real, a=FRICTION_MIN, b=FRICTION_MAX, name = result_path) 
     # print results
-    print("Predicted friction factor:", pred)
-    print("Predicted standard deviation:", std)
+    print("Predicted friction factor:", pred_real)
+    print("Predicted standard deviation:", std_real)
     print("Predicted 90% interval:", (pi[0], pi[1]))
     print("Result plotted to: " + result_path)
 

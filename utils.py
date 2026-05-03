@@ -1,4 +1,7 @@
 import numpy as np
+import matplotlib
+
+matplotlib.use("Agg")
 from matplotlib import pyplot as plt
 from scipy.stats import truncnorm
 
@@ -44,16 +47,17 @@ def plot_trunc_norm(mean, std, a = 0, b = 1, name = None):
     a_n, b_n = a, b
     a, b = (a - mean) / std, (b - mean) / std
     # initialise values for plotting
-    x = np.linspace(0, 1, 1000)
+    x = np.linspace(a, b, 1000)
     # generate probability distribution function based on values
     pdf = truncnorm.pdf(x, a, b, mean, std)
     
     # add some extra points for nicer visualisation
     x = list(x)
     pdf = list(pdf)
+    span = b - a
     for i in range(10):
-        x.insert(0,0-i*0.01)
-        x.append(1+i*0.01)
+        x.insert(0, a - i * span * 0.01)
+        x.append(b + i * span * 0.01)
         pdf.insert(0, 0)
         pdf.append(0)
     x = np.array(x) 
@@ -74,7 +78,7 @@ def plot_trunc_norm(mean, std, a = 0, b = 1, name = None):
     plt.plot([pi[1], pi[1]], [-0.05, ml*1.05], color="dimgray", linestyle="dashed")
     plt.plot([mean, mean], [-0.05, ml*1.05], color="black", label="Point estimate")
     plt.text(mean-0.06, ml*1.13, r"$\hat{f} = %.2f$" % (mean), color = "black")
-    plt.xlim([-0.05, 1.05])
+    plt.xlim([a - span * 0.05, b + span * 0.05])
     plt.ylim([-0.1, ml*1.2])
     plt.xlabel("Friction factor", fontsize=14)
     plt.ylabel("Likelihood", fontsize=14)
@@ -83,5 +87,6 @@ def plot_trunc_norm(mean, std, a = 0, b = 1, name = None):
     plt.tight_layout()
     # save figure
     plt.savefig(name)
+    plt.close()
     
     return pi

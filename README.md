@@ -1,6 +1,6 @@
-# SIWNet
+# Friction Prediction Network
 
-Implementation of SIWNet from the paper "Enhanced Winter Road Surface Condition Monitoring with Computer Vision".
+Implementation of a friction prediction network based on a lightweight MobileNetV3-Small backbone.
 
 ## Installation
 
@@ -14,6 +14,10 @@ pip3 install -r requirements
 To train and validate, run:
 ```
 python3 train.py -p <path-to-params> -tr <path-to-train-csv> -v <path-to-val-csv> -s <path-to-save-directory> -n <name-of-run>
+```
+For 4-GPU training, prefer:
+```
+torchrun --nproc_per_node=4 train.py -p <path-to-params> -tr <path-to-train-csv> -v <path-to-val-csv> -s <path-to-save-directory> -n <name-of-run>
 ```
 To train and test, run:
 ```

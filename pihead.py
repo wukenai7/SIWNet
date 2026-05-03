@@ -13,9 +13,8 @@ class PIHead(nn.Module):
                 nn.Linear(128, 512),
                 nn.ReLU(),
                 nn.Linear(512, 1),
-                nn.Sigmoid()
+                nn.Softplus()
                 )
     
     def forward(self, x):
         return self.net(x)
-

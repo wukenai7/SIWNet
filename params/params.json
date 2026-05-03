@@ -1,0 +1,12 @@
+{
+    "epochs": 80,
+    "freeze_epochs": 15,
+    "finetune_lr_scale": 0.1,
+    "batch_size": 256,
+    "num_workers": 16,
+    "base_lr": 0.005,
+    "base_wd": 0.001,
+    "pi_lr": 0.0001,
+    "pi_wd": 0.001,
+    "pi_drp": 0.5
+}
