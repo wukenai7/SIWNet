@@ -6,7 +6,7 @@ Implementation of SIWNet from the paper "Enhanced Winter Road Surface Condition 
 
 Run the script with:
 ```
-pip3 install -r requirements
+pip3 install -r src/requirements.txt
 ```
 
 ## Usage
