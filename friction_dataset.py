@@ -1,5 +1,27 @@
 from torch.utils.data.dataset import Dataset
-import pandas as pd
+import csv
+
+
+def _load_friction_csv_files(csv_files):
+    image_paths = []
+    friction_values = []
+
+    for csv_file in csv_files:
+        with open(csv_file, newline="") as file:
+            reader = csv.reader(file)
+            for row in reader:
+                if len(row) < 2:
+                    continue
+
+                try:
+                    friction = float(row[1])
+                except ValueError:
+                    continue
+
+                image_paths.append(row[0])
+                friction_values.append(friction)
+
+    return image_paths, friction_values
 import numpy as np
 from PIL import Image
 import torch
@@ -8,14 +30,13 @@ import torch
 class FrictionDataset(Dataset):
     # implementation of the dataset used in the study.
     def __init__(self, data_paths, transform):
-        # load data from csv-files
-        data_list = [pd.read_csv(path, header=None) for path in data_paths]
-        self.data = pd.concat(data_list)
-        self.data_len = len(self.data.index)
-        self.img_path = np.asarray(self.data.iloc[:, 0])
-        self.grip = np.asarray(self.data.iloc[:, 1])
-        # scale grip factor to friction factor (0...1) for normalisation
-        self.friction_factor = (self.grip - 0.09) / (0.82 - 0.09)
+        # Load large CSV files without pandas to avoid parser failures when
+        # multiple DDP ranks read the same file concurrently.
+        img_paths, grip_values = _load_friction_csv_files(data_paths)
+        self.data_len = len(img_paths)
+        self.img_path = np.asarray(img_paths)
+        self.grip = np.asarray(grip_values, dtype=np.float32)
+        self.friction_factor = self.grip
  
         self.transform = transform
     

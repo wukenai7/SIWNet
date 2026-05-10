@@ -8,8 +8,8 @@ import os
 
 from base import create_base_net
 from pihead import PIHead
-from siwnet import SIWNet
-from utils import plot_trunc_norm
+from model import SIWNet
+from utils import plot_trunc_norm, trunc_norm_interval
 
 def inference(path_wb, path_pi, img_path, save_path):
     # function to perform inference with SIWNet
@@ -22,7 +22,8 @@ def inference(path_wb, path_pi, img_path, save_path):
     # load weights from provided paths
     siwnet.load_weights(path_wb, path_pi)
     # define path for displaying result
-    result_path = save_path + os.path.basename(img_path).split('.')[0] + ".pdf"
+    os.makedirs(save_path, exist_ok=True)
+    result_path = os.path.join(save_path, os.path.basename(img_path).split('.')[0] + ".pdf")
 
     # read provided image
     img = Image.open(img_path).convert("RGB")
@@ -31,10 +32,16 @@ def inference(path_wb, path_pi, img_path, save_path):
     # acquire values from tensor output
     pred = pred.item()
     std = std.item()
-    # plot prediction and define prediction interval
-    pi = plot_trunc_norm(pred, std, name = result_path) 
+    pi = plot_trunc_norm(
+        pred,
+        std,
+        a = 0.0,
+        b = 1.0,
+        name = result_path
+    )
+    pi = trunc_norm_interval(0.90, pred, std)
     # print results
-    print("Predicted friction factor:", pred)
+    print("Predicted friction value:", pred)
     print("Predicted standard deviation:", std)
     print("Predicted 90% interval:", (pi[0], pi[1]))
     print("Result plotted to: " + result_path)
@@ -45,7 +52,7 @@ if __name__ == "__main__":
     ap.add_argument("-wb", "--weights_base", help="path to weights of base net", required = True)
     ap.add_argument("-wp", "--weights_pi", help="path to weights of PI head", required = True)
     ap.add_argument("-i", "--image", help="path to image", required = True)
-    ap.add_argument("-s", "--save", help="path to save directory", default = "")
+    ap.add_argument("-s", "--save", help="path to save directory", default = "results")
     args = vars(ap.parse_args())
     print(args)
     inference(args["weights_base"], args["weights_pi"], args["image"], args["save"])

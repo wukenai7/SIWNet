@@ -1,12 +1,32 @@
 import numpy as np
 import itertools
 import argparse
+import os
 import torch
+import torch.distributed as dist
 import torchvision.transforms as transforms
 
 from base import create_base_net
 from pihead import PIHead
-from siwnet import SIWNet
+from model import SIWNet
+
+
+def _cleanup_distributed():
+    if dist.is_available() and dist.is_initialized():
+        local_rank = int(os.environ.get("LOCAL_RANK", 0))
+        try:
+            if torch.cuda.is_available():
+                torch.cuda.set_device(local_rank)
+                torch.cuda.synchronize(local_rank)
+                dist.barrier(device_ids=[local_rank])
+            else:
+                dist.barrier()
+        except RuntimeError:
+            pass
+        finally:
+            if dist.is_initialized():
+                dist.destroy_process_group()
+
 
 def train(params_path, train_path, val_path, test_path = None, save_path = None, name = None):
     # function for training SIWNet
@@ -18,8 +38,8 @@ def train(params_path, train_path, val_path, test_path = None, save_path = None,
         transforms.RandomRotation((-4, 4)),
         transforms.Resize((324, 324)),
         transforms.ToTensor(),
-        transforms.Normalize((0.39497562, 0.37916522, 0.35401782), 
-                (0.12773657,  0.12749068, 0.12992096))
+        transforms.Normalize((0.545316, 0.549894, 0.529659),
+                (0.181537, 0.180682, 0.18358))
     ])
     
     # initialise base net (feature backbone + point estimate head)
@@ -29,13 +49,16 @@ def train(params_path, train_path, val_path, test_path = None, save_path = None,
     # initialise SIWNet
     siwnet = SIWNet(base_net, pi_head, save_path, name)
 
-    # if no path to test file provided, train on training data and evaluate on validation data
-    if test_path is None:
-        siwnet.train(params_path, [train_path], [val_path], train_transforms)
-    # if a test path is provided, train on combined training and validation data, evaluate on
-    # test data
-    else:
-        siwnet.train(params_path, [train_path, val_path], [test_path], train_transforms)
+    try:
+        # if no path to test file provided, train on training data and evaluate on validation data
+        if test_path is None:
+            siwnet.train(params_path, [train_path], [val_path], train_transforms)
+        # if a test path is provided, train on combined training and validation data, evaluate on
+        # test data
+        else:
+            siwnet.train(params_path, [train_path, val_path], [test_path], train_transforms)
+    finally:
+        _cleanup_distributed()
 
 
 if __name__ == "__main__":
@@ -49,4 +72,8 @@ if __name__ == "__main__":
     ap.add_argument("-n", "--name", help="name of the trained model")
     args = vars(ap.parse_args())
     print(args)
+    if "RANK" in os.environ and "WORLD_SIZE" in os.environ:
+        if torch.cuda.is_available():
+            torch.cuda.set_device(int(os.environ.get("LOCAL_RANK", 0)))
+        dist.init_process_group(backend = "nccl")
     train(args["params"], args["train"], args["val"], args["test"], args["save"], args["name"])
