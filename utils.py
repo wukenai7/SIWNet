@@ -67,13 +67,13 @@ def plot_trunc_norm(mean, std, a = 0, b = 1, name = None):
     
     # construct figure
     plt.figure()
-    plt.plot(x, pdf, label="Prediction\ndistribution")
-    plt.fill_between(x, pdf, where = (pi[0] < x)&(pi[1] > x), alpha = 0.3)
-    plt.plot([pi[0], pi[0]], [-0.05, ml*1.05], color="dimgray", linestyle="dashed",
-            label="90\% Prediction\ninterval")
-    plt.plot([pi[1], pi[1]], [-0.05, ml*1.05], color="dimgray", linestyle="dashed")
-    plt.plot([mean, mean], [-0.05, ml*1.05], color="black", label="Point estimate")
-    plt.text(mean-0.06, ml*1.13, r"$\hat{f} = %.2f$" % (mean), color = "black")
+    plt.plot(x, pdf, color="#7C3AED", label="Prediction distribution")
+    plt.fill_between(x, pdf, where = (pi[0] < x)&(pi[1] > x), color="#F0ABFC", alpha = 0.35)
+    plt.plot([pi[0], pi[0]], [-0.05, ml*1.05], color="#9CA3AF", linestyle="dashed",
+            label="90% Prediction interval")
+    plt.plot([pi[1], pi[1]], [-0.05, ml*1.05], color="#9CA3AF", linestyle="dashed")
+    plt.plot([mean, mean], [-0.05, ml*1.05], color="#111827", label="Point estimate")
+    plt.text(mean-0.06, ml*1.13, r"$\hat{f} = %.2f$" % (mean), color = "#111827")
     plt.xlim([-0.05, 1.05])
     plt.ylim([-0.1, ml*1.2])
     plt.xlabel("Friction factor", fontsize=14)

@@ -5,6 +5,7 @@ import torch
 import torchvision.transforms as transforms
 from PIL import Image
 import os
+import time
 
 from base import create_base_net
 from pihead import PIHead
@@ -28,7 +29,13 @@ def inference(path_wb, path_pi, img_path, save_path):
     # read provided image
     img = Image.open(img_path).convert("RGB")
     # perform inference
+    if siwnet.device.type == "cuda":
+        torch.cuda.synchronize(siwnet.device)
+    start_time = time.perf_counter()
     pred, std = siwnet.inference(img)
+    if siwnet.device.type == "cuda":
+        torch.cuda.synchronize(siwnet.device)
+    inference_time = time.perf_counter() - start_time
     # acquire values from tensor output
     pred = pred.item()
     std = std.item()
@@ -44,7 +51,23 @@ def inference(path_wb, path_pi, img_path, save_path):
     print("Predicted friction value:", pred)
     print("Predicted standard deviation:", std)
     print("Predicted 90% interval:", (pi[0], pi[1]))
+    print("Inference time (s):", inference_time)
     print("Result plotted to: " + result_path)
+
+    time_log_path = os.path.join(save_path, "inference_times.csv")
+    write_header = not os.path.exists(time_log_path)
+    with open(time_log_path, "a") as f:
+        if write_header:
+            f.write("image,prediction,std,interval_low,interval_high,inference_time_seconds\n")
+        f.write(
+            os.path.basename(img_path) + ","
+            + str(pred) + ","
+            + str(std) + ","
+            + str(pi[0]) + ","
+            + str(pi[1]) + ","
+            + str(inference_time) + "\n"
+        )
+    print("Inference time logged to: " + time_log_path)
 
 if __name__ == "__main__":
     torch.manual_seed(1)

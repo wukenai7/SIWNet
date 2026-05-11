@@ -61,8 +61,8 @@ class SIWNet:
 
     def load_weights(self, path_base, path_pi):
         # function for loading pretrained weights to the model
-        self._load_state_dict(self.base_net, torch.load(path_base, map_location = self.device))
-        self._load_state_dict(self.pi_head, torch.load(path_pi, map_location = self.device))
+        self._load_state_dict(self.base_net, torch.load(path_base, map_location = self.device, weights_only = True))
+        self._load_state_dict(self.pi_head, torch.load(path_pi, map_location = self.device, weights_only = True))
         print("Loaded weights")
 
     @staticmethod
