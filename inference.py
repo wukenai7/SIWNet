@@ -17,7 +17,7 @@ def inference(path_wb, path_pi, img_path, save_path):
     
     # initialise base network, PI head, and SIWNet
     base_net = create_base_net()
-    pi_head = PIHead(input_size=513)
+    pi_head = PIHead(input_size=base_net.feature_dim + 1)
     siwnet = SIWNet(base_net, pi_head)
     
     # load weights from provided paths

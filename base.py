@@ -34,6 +34,7 @@ from typing import Any, Callable, List, Optional, Type, Union
 import torch
 import torch.nn as nn
 from torch import Tensor
+from torchvision.models import mobilenet_v3_small
 from torchvision.ops import SqueezeExcitation as SE
 
 
@@ -288,7 +289,34 @@ class ResNet(nn.Module):
         return self._forward_impl(x)
 
 
-def create_base_net() -> ResNet:
-    # create the base network (feature backbone + point estimate head)
-    return ResNet(BasicBlock, [1, 1, 1, 1])
+class MobileNetV3SmallRegressor(nn.Module):
+    def __init__(self) -> None:
+        super().__init__()
+        backbone = mobilenet_v3_small(weights = None)
+        self.features = backbone.features
+        self.avgpool = backbone.avgpool
+        self.feature_dim = backbone.classifier[0].in_features
+        self.regressor = nn.Sequential(
+            nn.Linear(self.feature_dim, 256),
+            nn.LayerNorm(256),
+            nn.Hardswish(),
+            nn.Dropout(p = 0.2),
+            nn.Linear(256, 64),
+            nn.LayerNorm(64),
+            nn.Hardswish(),
+            nn.Linear(64, 1),
+            nn.Sigmoid()
+        )
 
+    def forward(self, x: Tensor) -> Tensor:
+        x = self.features(x)
+        x = self.avgpool(x)
+        x = torch.flatten(x, 1)
+        features = x.detach()
+        x = self.regressor(x)
+        return x, features
+
+
+def create_base_net() -> MobileNetV3SmallRegressor:
+    # create the base network (MobileNetV3-Small backbone + point estimate head)
+    return MobileNetV3SmallRegressor()

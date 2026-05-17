@@ -19,6 +19,7 @@ import time
 import json
 import os
 from tqdm import tqdm
+from scipy.stats import truncnorm
 
 from friction_dataset import FrictionDataset
 from loss import trunc_gauss_log_loss
@@ -86,6 +87,57 @@ class SIWNet:
             leave = False,
             dynamic_ncols = True
         )
+
+    @staticmethod
+    def _prediction_interval_metrics(predictions, stds, labels, interval_width = 0.90):
+        predictions = np.asarray(predictions).reshape(-1)
+        stds = np.clip(np.asarray(stds).reshape(-1), 1e-4, None)
+        labels = np.asarray(labels).reshape(-1)
+
+        a = (0.0 - predictions) / stds
+        b = (1.0 - predictions) / stds
+        q = interval_width / 2.0
+        mode_p = truncnorm.cdf(predictions, a, b, loc = predictions, scale = stds)
+
+        lower_q = mode_p - q
+        upper_q = mode_p + q
+        lower_q = np.where(lower_q < 0.0, 0.0, lower_q)
+        upper_q = np.where(mode_p - q < 0.0, interval_width, upper_q)
+        upper_q = np.where(upper_q > 1.0, 1.0, upper_q)
+        lower_q = np.where(mode_p + q > 1.0, 1.0 - interval_width, lower_q)
+
+        lows = truncnorm.ppf(lower_q, a, b, loc = predictions, scale = stds)
+        highs = truncnorm.ppf(upper_q, a, b, loc = predictions, scale = stds)
+        covered = (labels >= lows) & (labels <= highs)
+
+        return {
+            "picp": float(np.mean(covered)),
+            "mpiw": float(np.mean(highs - lows)),
+            "mean_std": float(np.mean(stds)),
+            "median_std": float(np.median(stds))
+        }
+
+    @classmethod
+    def _select_std_scale(cls, predictions, stds, labels, target_coverage = 0.90):
+        scales = np.concatenate([
+            np.linspace(0.25, 1.0, 16),
+            np.linspace(1.1, 4.0, 30),
+            np.linspace(4.25, 8.0, 16)
+        ])
+        candidates = []
+        for scale in scales:
+            metrics = cls._prediction_interval_metrics(
+                predictions,
+                stds * scale,
+                labels,
+                interval_width = target_coverage
+            )
+            candidates.append((scale, metrics))
+
+        valid = [(scale, metrics) for scale, metrics in candidates if metrics["picp"] >= target_coverage]
+        if valid:
+            return min(valid, key = lambda item: item[1]["mpiw"])
+        return min(candidates, key = lambda item: abs(item[1]["picp"] - target_coverage))
 
     def train(self, params_path, train_path, test_path, train_transforms):
         # function for training the model
@@ -238,14 +290,15 @@ class SIWNet:
      
                 optimizer.zero_grad()
                 # dropout on features
-                features = F.dropout(features, self.params["pi_drp"])
+                features = F.dropout(features, self.params["pi_drp"], training = self.pi_head.training)
                 # concatenate features and point estimate for PI head input
                 pi_input = torch.cat((features, prediction), 1)
                 # predict standard deviation with PI head
                 std = self.pi_head(pi_input)
 
                 label = torch.unsqueeze(label, 1)
-                loss = criterion(prediction, std, label)
+                residual_target = torch.abs(prediction.detach() - label)
+                loss = criterion(prediction, std, label, residual_target = residual_target)
                 loss.backward()
                 optimizer.step()
                 if self.rank == 0:
@@ -260,6 +313,10 @@ class SIWNet:
             with torch.no_grad():
                 # initialise loss accumulator
                 loss_val = 0
+                loss_batches = 0
+                predictions_all = []
+                stds_all = []
+                labels_all = []
                 # loop through testing data
                 for i, (img, label) in enumerate(self.testloader):
                     img, label = img.to(self.device), label.to(self.device) 
@@ -271,11 +328,49 @@ class SIWNet:
                     std = self.pi_head(pi_input)
                     
                     label = torch.unsqueeze(label, 1) 
-                    loss = criterion(prediction, std, label)
+                    residual_target = torch.abs(prediction.detach() - label)
+                    loss = criterion(prediction, std, label, residual_target = residual_target)
                     loss_val += loss.item()
+                    loss_batches += 1
+                    predictions_all.append(prediction.cpu().numpy())
+                    stds_all.append(std.cpu().numpy())
+                    labels_all.append(label.cpu().numpy())
                 
                 # if path provided, save model and result
-                print("PI loss:", loss_val)
+                loss_mean = loss_val / max(loss_batches, 1)
+                predictions_all = np.concatenate(predictions_all, axis = 0)
+                stds_all = np.concatenate(stds_all, axis = 0)
+                labels_all = np.concatenate(labels_all, axis = 0)
+                pre_metrics_90 = self._prediction_interval_metrics(
+                    predictions_all,
+                    stds_all,
+                    labels_all,
+                    interval_width = 0.90
+                )
+                scale, selected_metrics_90 = self._select_std_scale(
+                    predictions_all,
+                    stds_all,
+                    labels_all,
+                    target_coverage = 0.90
+                )
+                self._unwrap(self.pi_head).std_scale.fill_(float(scale))
+                stds_all = stds_all * float(scale)
+                metrics_90 = self._prediction_interval_metrics(
+                    predictions_all,
+                    stds_all,
+                    labels_all,
+                    interval_width = 0.90
+                )
+                print("PI loss:", loss_mean)
+                print("Selected std scale:", float(scale), "pre-calibration PICP:", pre_metrics_90["picp"])
+                print(
+                    "90% interval PICP:",
+                    metrics_90["picp"],
+                    "MPIW:",
+                    metrics_90["mpiw"],
+                    "mean std:",
+                    metrics_90["mean_std"]
+                )
                 if self.save_path is None:
                     print("Not saving PI head, no path provided")
                 else:
@@ -284,7 +379,12 @@ class SIWNet:
                     # save results
                     with open(self.save_path + "results_pi.csv", 'a') as f:
                         f.write(self.name + ',')
-                        f.write(str(loss_val) + '\n')
+                        f.write(str(loss_mean) + ',')
+                        f.write(str(metrics_90["picp"]) + ',')
+                        f.write(str(metrics_90["mpiw"]) + ',')
+                        f.write(str(metrics_90["mean_std"]) + ',')
+                        f.write(str(metrics_90["median_std"]) + ',')
+                        f.write(str(scale) + '\n')
         if self.is_distributed:
             dist.barrier()
     

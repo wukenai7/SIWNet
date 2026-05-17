@@ -45,7 +45,7 @@ def train(params_path, train_path, val_path, test_path = None, save_path = None,
     # initialise base net (feature backbone + point estimate head)
     base_net = create_base_net()
     # initialise prediction interval head
-    pi_head = PIHead(input_size=513)
+    pi_head = PIHead(input_size=base_net.feature_dim + 1)
     # initialise SIWNet
     siwnet = SIWNet(base_net, pi_head, save_path, name)
 
